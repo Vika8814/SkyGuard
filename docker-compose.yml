@@ -1,0 +1,54 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: skyguard-redis
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7
+    container_name: skyguard-mongodb
+    restart: unless-stopped
+    volumes:
+      - skyguard_mongo_data:/data/db
+
+  flask-api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: skyguard-api
+    environment:
+      - REDIS_HOST=redis
+      - MONGO_URI=mongodb://mongodb:27017/
+      - MODEL_PATH=/app/models/flight_delay_model.joblib
+      - STATS_PATH=/app/models/stats_summary.json
+    depends_on:
+      - redis
+      - mongodb
+    restart: unless-stopped
+
+  streamlit-ui:
+    build:
+      context: .
+      dockerfile: ui/Dockerfile
+    container_name: skyguard-ui
+    environment:
+      - API_URL=http://flask-api:5000
+      - MODEL_PATH=/app/models/flight_delay_model.joblib
+    depends_on:
+      - flask-api
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:alpine
+    container_name: skyguard-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - streamlit-ui
+      - flask-api
+    restart: unless-stopped
+
+volumes:
+  skyguard_mongo_data:
